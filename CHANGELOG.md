@@ -4,6 +4,7 @@ All notable changes to `mailtea-mcp` are documented here.
 
 ## Unreleased
 
+- Changed (API): `issue.send_test` is refused with 403 `test_send_recipient_restricted` when a team in its first 7 days addresses anyone but its verified members, and with 429 `test_send_rate_limited` past 50 test copies per team in a rolling hour. The tool description says so.
 - Added: dark mode on `issue.apply_ops`. `set_styles` takes `darkMode` (`on` gives the email a dark theme derived from its light colours, `off` removes it) and `darkPageBackground`, `darkBodyBackground`, `darkBodyText`, `darkHeadingColor`, `darkLinkColor` and `darkBodyBorderColor` (`#rrggbb` only; setting one turns dark mode on). `edit_block` takes `darkSrc` on `image` and `logo` (the image shown in dark mode) and `darkBackground` / `darkColor` on `section` and `button`; an empty string clears each. `issue.get_editor` reads them back. The `style_profile` of `template.create` and `template.update` names its `dark` palette.
 - Changed: the shared `publicationId` description is shorter, with the same meaning, to make room in `tools/list`.
 - Added: `api_key.create` takes `permission: "drafts_and_templates"`: a `drafts_only` key plus `templates:write`. It never sends; `POST /v1/templates/:id/test` returns 403 for it.

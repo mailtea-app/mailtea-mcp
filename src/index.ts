@@ -3574,7 +3574,7 @@ export const MCP_TOOLS = [
     name: "issue.send_test",
     ...toolHints("Send test email", { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }),
     description:
-      "Send a TEST copy of a newsletter draft to specific recipients (yourself/teammates) to check it before subscribers see it. Renders the issue exactly as a subscriber would receive it and delivers it as a one-shot email with a '[TEST]' subject prefix. This does NOT send to the publication's audience — use issue.send_now for the real send. Until the team verifies a sending domain of its own — and always with a built-in '{slug}.mailtea.email' from — every recipient must be a verified member of the team, or the send is refused with 403 and reason 'system_domain_recipient_restricted'.",
+      "Send a TEST copy of a newsletter draft to specific recipients (yourself/teammates) to check it before subscribers see it. Renders the issue exactly as a subscriber would receive it and delivers it as a one-shot email with a '[TEST]' subject prefix. This does NOT send to the publication's audience — use issue.send_now for the real send. Until the team verifies a sending domain of its own — and always with a built-in '{slug}.mailtea.email' from — every recipient must be a verified member of the team, or the send is refused with 403 and reason 'system_domain_recipient_restricted'. In a team's first 7 days every recipient must be a verified team member (403 'test_send_recipient_restricted'), and a team may send at most 50 test copies per rolling hour (429 'test_send_rate_limited').",
     inputSchema: {
       type: "object",
       properties: {
