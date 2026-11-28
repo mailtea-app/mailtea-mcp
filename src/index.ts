@@ -1779,6 +1779,14 @@ export const SERVER_VERSION = "0.24.0";
  * rules (OAuth grant, publication-scoped key, MAILTEA_PUBLICATION_ID, the
  * team-key default, no default for service keys) are on the docs page.
  */
+/**
+ * What an agent needs to know about the per-record guidance on a domain's
+ * `records`. It lives on domain.get; the other tools point to it, because every
+ * byte here is served on each `tools/list` (see the size test).
+ */
+const DOMAIN_RECORD_GUIDANCE =
+  "Records carry 'found_value' (what DNS last held, or null) and 'next_step' (one sentence, or null): relay the first non-null next_step. A checked email domain gets a DMARC record (purpose 'dmarc', 'v=DMARC1; p=none;') LAST, status 'recommended' if DNS has none: NEVER replace an existing DMARC record with that value. Do not wait for every record to read 'verified': optional ones (receiving MX, tracking) may stay pending. Use the domain's own 'status'.";
+
 const PUBLICATION_ID_SCHEMA = {
   type: "string",
   description:
@@ -3602,7 +3610,7 @@ export const MCP_TOOLS = [
     // Idempotent: a repeat for a host this publication already holds is an update of the same row.
     ...toolHints("Add domain", { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }),
     description:
-      "Register a domain for a publication: a sending domain (purpose 'email', or 'both' to also serve the site) or a website domain (purpose 'site', the default). An omitted purpose makes a 'site' domain, which cannot send email, so pass purpose 'email' for a domain you want to send from. Returns the DNS records (in 'records') the operator must add. Each row's 'record' names what it is for (Ownership, DKIM, SPF, MX, Return-Path, Tracking), 'type' is the DNS type, and 'status' is that record's own state. Set purpose to 'email' (or 'both') to use it as a sending 'from' domain; both the ownership TXT and the DKIM TXT must verify before the domain can send. Pick the region closest to your recipients: it is fixed at creation, and moving a domain means deleting and re-adding it.",
+      "Register a domain for a publication: a sending domain (purpose 'email', or 'both' to also serve the site) or a website domain (purpose 'site', the default). An omitted purpose makes a 'site' domain, which cannot send: pass 'email' to send from it. Returns the DNS records (in 'records') the operator must add. Each row's 'record' names its job (Ownership, DKIM, SPF, MX, Return-Path, Tracking, DMARC), 'type' is the DNS type, and 'status' is that record's own state. A sending domain needs purpose 'email' or 'both', and both the ownership TXT and the DKIM TXT must verify before it can send. Pick the region closest to your recipients (fixed at creation). Read each record's 'next_step'.",
     inputSchema: {
       type: "object",
       properties: {
@@ -3621,7 +3629,7 @@ export const MCP_TOOLS = [
           type: "string",
           enum: ["us-west-1", "eu-west-1", "ap-southeast-1", "ap-southeast-2"],
           description:
-            "Where this domain's mail is sent from. Defaults to Mailtea's default region, US West (us-west-1), unless you pick another enabled region. It CANNOT be changed later: to move a domain, delete it and add it again. A region that is not enabled is refused with code 'region_not_available'."
+            "Where this domain's mail is sent from. Defaults to Mailtea's default region, US West (us-west-1), unless you pick another enabled region. It CANNOT be changed later: delete it and add it again. A region that is not enabled is refused with code 'region_not_available'."
         },
         tls: {
           type: "string",
@@ -3632,7 +3640,7 @@ export const MCP_TOOLS = [
         tracking_subdomain: {
           type: "string",
           description:
-            "Serve open-pixel and click-tracking links from your own domain, e.g. 'links' gives links.acme.com. Adds a Tracking CNAME to 'records'; links stay on the platform host until it verifies. Letters, digits and hyphens only; a reserved label, or the one the return-path uses, is refused with code 'tracking_subdomain_invalid'. Unlike domain.update, null is NOT accepted here — a create has nothing to clear, and it is refused as a validation error. Leave the field out to create the domain without a tracking subdomain."
+            "Serve open-pixel and click-tracking links from your own domain, e.g. 'links' gives links.acme.com. Adds a Tracking CNAME to 'records'; links stay on the platform host until it verifies. Letters, digits and hyphens only; a reserved label, or the one the return-path uses, is refused with code 'tracking_subdomain_invalid'. Unlike domain.update, null is refused here (a create has nothing to clear): leave the field out instead."
         }
       },
       required: ["name"]
@@ -3641,7 +3649,8 @@ export const MCP_TOOLS = [
   {
     name: "domain.list",
     ...toolHints("List domains", { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }),
-    description: "List email/site domains for a publication, optionally filtered by region or status.",
+    description:
+      "List email/site domains for a publication, optionally filtered by region or status.",
     inputSchema: {
       type: "object",
       properties: {
@@ -3668,7 +3677,8 @@ export const MCP_TOOLS = [
   {
     name: "domain.get",
     ...toolHints("Get domain", { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }),
-    description: "Get a single domain including the DNS 'records' to add for verification.",
+    description:
+      "Get a single domain including the DNS 'records' to add for verification. " + DOMAIN_RECORD_GUIDANCE,
     inputSchema: {
       type: "object",
       properties: {
@@ -3683,7 +3693,7 @@ export const MCP_TOOLS = [
     // Open world: looks the domain's records up in public DNS.
     ...toolHints("Verify domain", { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }),
     description:
-      "Check a domain's DNS and report its verification state. Sending is gated on two parts: the ownership TXT record must verify (which sets status to 'verified') AND the branded DKIM TXT record must verify. Ownership verification alone does NOT make a domain sendable. The response now includes 'dkim_status' and 'receiving_mx_found' so you can confirm both before sending. Verify is also what settles the MX row in 'records': the answer is stored, so every later read of the domain reports what this verify found rather than 'pending'. The response also carries 'receiving_identity_status' (pending, verified, failed, or null when not started): whether the domain is registered to RECEIVE mail at Mailtea's inbound endpoint. An MX record pointing at Mailtea only receives mail once it reads 'verified'.",
+      "Check a domain's DNS and report its verification state. Sending needs two parts: the ownership TXT (which sets status to 'verified') AND the branded DKIM TXT. Ownership alone does NOT make a domain sendable. The response includes 'dkim_status' and 'receiving_mx_found'. Verify also settles the MX row in 'records': later reads report what this verify found. 'receiving_identity_status' (pending, verified, failed, or null) says whether the domain is registered to RECEIVE mail at Mailtea; an MX pointing at Mailtea only receives once it reads 'verified'. Do not wait for every record to read 'verified'; see domain.get.",
     inputSchema: {
       type: "object",
       properties: {
