@@ -4207,7 +4207,7 @@ export const MCP_TOOLS = [
     name: "topic.create",
     ...toolHints("Create topic", { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }),
     description:
-      "Create a topic definition. NOTE: topics cannot yet be assigned to individual contacts via the API — this manages topic definitions only.",
+      "Create a topic definition. Topics cannot yet be assigned to contacts via the API.",
     inputSchema: {
       type: "object",
       properties: {
@@ -4245,7 +4245,8 @@ export const MCP_TOOLS = [
   {
     name: "topic.update",
     ...toolHints("Update topic", { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }),
-    description: "Update a topic definition's name, description, default subscription, or visibility.",
+    description:
+      "Update a topic's name, description, default_subscription or visibility. While a draft, scheduled or sending post carries a public topic, changing its visibility or default_subscription is refused with topic_in_use (posts listed): remove it from them in Mailtea Studio, or wait until they send.",
     inputSchema: {
       type: "object",
       properties: {
@@ -4256,14 +4257,12 @@ export const MCP_TOOLS = [
         default_subscription: {
           type: "string",
           enum: ["opt_in", "opt_out"],
-          description:
-            "opt_out = subscribed by default (recipients may opt out); opt_in = only explicitly opted-in recipients receive it."
+          description: "As in topic.create."
         },
         visibility: {
           type: "string",
           enum: ["public", "private"],
-          description:
-            "public = the topic appears on the reader preference page as its own subscription (what the industry calls an unsubscribe group), using its description as the reader-facing copy; private = internal only, never shown to readers."
+          description: "As in topic.create."
         }
       },
       required: ["topicId"]
@@ -4272,7 +4271,8 @@ export const MCP_TOOLS = [
   {
     name: "topic.delete",
     ...toolHints("Delete topic", { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }),
-    description: "Delete a topic definition.",
+    description:
+      "Delete a topic. A public topic that a draft, scheduled or sending post carries is refused with topic_in_use (posts listed): remove it from them in Mailtea Studio, or wait until they send.",
     inputSchema: {
       type: "object",
       properties: {
@@ -6301,12 +6301,32 @@ function restFailureData(payload: unknown, status: number): Record<string, unkno
     "current_revision",
     "current_version",
     "current_updated_at",
-    // Which posts hold a segment that a segment_in_use 409 refused to delete.
+    // Which posts hold a segment or topic that a segment_in_use or
+    // topic_in_use 409 refused to delete or change.
     "posts"
   ]) {
     if (body[key] !== undefined) data[key] = body[key];
   }
   return Object.keys(data).length > 1 ? data : null;
+}
+
+/**
+ * A 409 that refuses a delete or edit because posts that are not sent yet
+ * still use the resource (segment_in_use, topic_in_use) lists those posts.
+ * Rethrow it with the post ids and what frees them, so the agent does not
+ * retry blind. Any other error is rethrown as it is.
+ */
+function rethrowInUse(error: unknown, code: string, advice: string): never {
+  const data = (error as { data?: Record<string, unknown> } | null)?.data;
+  if (data?.code !== code || !Array.isArray(data.posts)) throw error;
+  const held = (data.posts as Array<Record<string, unknown>>)
+    .map((post) => `${String(post.id)} (${String(post.status)}, "${String(post.title ?? "")}")`)
+    .join(", ");
+  const failure = new Error(`${(error as Error).message} Posts holding it: ${held}. ${advice}`) as Error & {
+    data?: unknown;
+  };
+  failure.data = data;
+  throw failure;
 }
 
 type AutomationValidationIssue = {
@@ -9260,20 +9280,15 @@ async function runTool(
       `/v1/segments/${encodeURIComponent(segmentId)}?publication_id=${encodeURIComponent(publicationId)}`,
       undefined,
       options
-    ).catch((error: unknown) => {
+    ).catch((error: unknown) =>
       // Refused because posts still target it. Name them and the tool that
       // frees the segment, so the agent does not retry the delete blind.
-      const data = (error as { data?: Record<string, unknown> } | null)?.data;
-      if (data?.code !== "segment_in_use" || !Array.isArray(data.posts)) throw error;
-      const held = (data.posts as Array<Record<string, unknown>>)
-        .map((post) => `${String(post.id)} (${String(post.status)}, "${String(post.title ?? "")}")`)
-        .join(", ");
-      const failure = new Error(
-        `${(error as Error).message} Posts holding it: ${held}. Point each draft at another segment with issue.update_draft (segmentId), or pass null there to send it to all active contacts; unschedule a scheduled post first. Then delete again.`
-      ) as Error & { data?: unknown };
-      failure.data = data;
-      throw failure;
-    });
+      rethrowInUse(
+        error,
+        "segment_in_use",
+        "Point each draft at another segment with issue.update_draft (segmentId), or pass null there to send it to all active contacts; unschedule a scheduled post first. Then delete again."
+      )
+    );
     return makeToolResult(`Segment ${result.id} deleted.`, result);
   }
 
@@ -9451,6 +9466,14 @@ async function runTool(
         ...(visibility ? { visibility } : {})
       },
       options
+    ).catch((error: unknown) =>
+      // Refused because unsent posts still carry this public topic. Name them,
+      // so the agent does not retry the change blind.
+      rethrowInUse(
+        error,
+        "topic_in_use",
+        "Remove the topic from those posts in Mailtea Studio, or wait until they are sent; unschedule a scheduled post first. Renaming the topic or editing its description still works. Then try the change again."
+      )
     );
     return makeToolResult(`Topic ${result.id} updated.`, result);
   }
@@ -9463,6 +9486,14 @@ async function runTool(
       `/v1/topics/${encodeURIComponent(topicId)}?publication_id=${encodeURIComponent(publicationId)}`,
       undefined,
       options
+    ).catch((error: unknown) =>
+      // Refused because unsent posts still carry this public topic. Name them,
+      // so the agent does not retry the delete blind.
+      rethrowInUse(
+        error,
+        "topic_in_use",
+        "Remove the topic from those posts in Mailtea Studio, or wait until they are sent; unschedule a scheduled post first. Then delete again."
+      )
     );
     return makeToolResult(`Topic ${result.id} deleted.`, result);
   }

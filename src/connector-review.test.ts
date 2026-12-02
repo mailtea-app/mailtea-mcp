@@ -452,6 +452,9 @@ test("tools/list stays within its size budget", async () => {
   // domain.create and domain.verify prose): 212,971.
   // The DMARC row reads 'recommended' when absent, said once on domain.get and
   // paid for by shortening its next_step gloss: 212,976.
+  // topic.delete and topic.update say when topic_in_use refuses them, paid for
+  // by pointing topic.update's two enum descriptions at topic.create and
+  // shortening the topic.create note: 212,988.
   const reply = await handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   const bytes = Buffer.byteLength(JSON.stringify(reply));
   assert.ok(bytes < 213_000, `tools/list is ${bytes} bytes`);

@@ -1301,6 +1301,97 @@ test("segment.delete names the posts that hold the segment when it is refused", 
   assert.deepEqual((toolFailure(response)?.data as { posts?: unknown } | undefined)?.posts, posts);
 });
 
+// A key that cannot read posts gets the count and no `posts` list. The 409
+// still reaches the agent with its message and code.
+test("segment.delete passes a segment_in_use 409 without posts through with its message and code", async () => {
+  const error =
+    'Segment "VIP" is still the audience of 2 posts that are not sent yet (drafts, scheduled or sending). Deleting it would send those posts to all active contacts instead, so nothing was deleted. Point those posts at another segment, or clear their segment (segment_id null in the API), then delete it.';
+  const { fetchImpl } = recording(() => json(409, { error, code: "segment_in_use" }));
+  const response = await callTool("segment.delete", { publicationId: "pub_1", segmentId: "seg_1" }, fetchImpl);
+  const failure = toolFailure(response);
+  const message = failure?.message ?? "";
+  assert.match(message, /code: segment_in_use/);
+  assert.ok(message.includes(error), message);
+  assert.doesNotMatch(message, /Posts holding it/);
+  assert.equal((failure?.data as { posts?: unknown } | undefined)?.posts, undefined);
+});
+
+// A public topic on a post filters who it goes to. Deleting it, or changing its
+// visibility or default subscription, while a draft, scheduled or sending post
+// carries it could send that post to people who unsubscribed from the topic
+// or never opted in. The API now refuses with 409 topic_in_use and lists the
+// posts.
+for (const tool of ["topic.delete", "topic.update"]) {
+  test(`${tool} says a public topic on unsent posts is refused, and what to do instead`, () => {
+    const description = findTool(tool).description;
+    assert.match(description, /topic_in_use/);
+    assert.match(description, /draft, scheduled or sending post/i);
+    assert.match(description, /Mailtea Studio/);
+    assert.doesNotMatch(description, /[\u2013\u2014]/, "no en or em dashes");
+  });
+}
+
+const topicPosts = [
+  { id: "iss_1", title: "Draft for VIPs", status: "draft" },
+  { id: "iss_2", title: "Scheduled for VIPs", status: "scheduled" }
+];
+const topicInUse = () =>
+  json(409, {
+    error:
+      'Topic "VIP" is still on 2 posts that are not sent yet: "Draft for VIPs" (draft) and "Scheduled for VIPs" (scheduled). Deleting it could send those posts to people who unsubscribed from it or never opted in, so it was not deleted.',
+    code: "topic_in_use",
+    posts: topicPosts
+  });
+
+test("topic.delete names the posts that carry the topic when it is refused", async () => {
+  const { fetchImpl } = recording(topicInUse);
+  const response = await callTool("topic.delete", { publicationId: "pub_1", topicId: "tag_1" }, fetchImpl);
+  const message = toolFailure(response)?.message ?? "";
+  assert.match(message, /code: topic_in_use/);
+  assert.match(message, /iss_1/);
+  assert.match(message, /iss_2/);
+  assert.match(message, /Mailtea Studio/);
+  assert.deepEqual((toolFailure(response)?.data as { posts?: unknown } | undefined)?.posts, topicPosts);
+});
+
+test("topic.update names the posts that carry the topic when a visibility change is refused", async () => {
+  const { fetchImpl } = recording(topicInUse);
+  const response = await callTool(
+    "topic.update",
+    { publicationId: "pub_1", topicId: "tag_1", visibility: "private" },
+    fetchImpl
+  );
+  const message = toolFailure(response)?.message ?? "";
+  assert.match(message, /code: topic_in_use/);
+  assert.match(message, /iss_1/);
+  assert.match(message, /iss_2/);
+  assert.match(message, /Mailtea Studio/);
+  assert.deepEqual((toolFailure(response)?.data as { posts?: unknown } | undefined)?.posts, topicPosts);
+});
+
+// A key that cannot read posts gets the count and no `posts` list. The 409
+// still reaches the agent with its message and code.
+test("topic.delete passes a topic_in_use 409 without posts through with its message and code", async () => {
+  const error =
+    'Topic "VIP" is still on 2 posts that are not sent yet. Deleting it could send those posts to people who unsubscribed from it or never opted in, so it was not deleted. Remove the topic from those posts, then delete it.';
+  const { fetchImpl } = recording(() => json(409, { error, code: "topic_in_use" }));
+  const response = await callTool("topic.delete", { publicationId: "pub_1", topicId: "tag_1" }, fetchImpl);
+  const failure = toolFailure(response);
+  const message = failure?.message ?? "";
+  assert.match(message, /code: topic_in_use/);
+  assert.ok(message.includes(error), message);
+  assert.doesNotMatch(message, /Posts holding it/);
+  assert.equal((failure?.data as { posts?: unknown } | undefined)?.posts, undefined);
+});
+
+test("topic.update passes a duplicate-name 409 through unchanged", async () => {
+  const { fetchImpl } = recording(() => json(409, { error: "A topic with this name already exists" }));
+  const response = await callTool("topic.update", { publicationId: "pub_1", topicId: "tag_1", name: "VIP" }, fetchImpl);
+  const message = toolFailure(response)?.message ?? "";
+  assert.match(message, /already exists/);
+  assert.doesNotMatch(message, /Posts holding it/);
+});
+
 // --- Email only from MCP (review follow-up, October 2026) -------------------
 //
 // Studio's send dialog offers "Email only" (tRPC `issue.sendNow` takes
