@@ -1495,6 +1495,7 @@ test("the domain region descriptions speak of Mailtea's regions, not a deploymen
   const create = findTool("domain.create").inputSchema.properties?.region?.description ?? "";
   assert.match(create, /Defaults to Mailtea's default region, US West \(us-west-1\), unless you pick another enabled region\./);
   assert.match(create, /region_not_available/);
+  assert.match(create, /region_requires_paid_plan/);
   const list = findTool("domain.list").inputSchema.properties?.region?.description ?? "";
   for (const description of [create, list]) {
     assert.doesNotMatch(description, /deployment|self-host/i);

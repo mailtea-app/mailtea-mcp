@@ -3629,7 +3629,7 @@ export const MCP_TOOLS = [
           type: "string",
           enum: ["us-west-1", "eu-west-1", "ap-southeast-1", "ap-southeast-2"],
           description:
-            "Where this domain's mail is sent from. Defaults to Mailtea's default region, US West (us-west-1), unless you pick another enabled region. It CANNOT be changed later: delete it and add it again. A region that is not enabled is refused with code 'region_not_available'."
+            "Where this domain's mail is sent from. Defaults to Mailtea's default region, US West (us-west-1), unless you pick another enabled region. Fixed once created. Refused: 'region_not_available' (not enabled), 'region_requires_paid_plan' (free team, other region)."
         },
         tls: {
           type: "string",
@@ -3778,7 +3778,7 @@ export const MCP_TOOLS = [
           type: "string",
           enum: ["us-west-1", "eu-west-1", "ap-southeast-1", "ap-southeast-2"],
           description:
-            "Where the claimed domain will send from once the claim completes. Fixed at that point, like any domain's region."
+            "Where the claimed domain will send from once the claim completes. Fixed then, and refused as in domain.create."
         },
         purpose: {
           type: "string",

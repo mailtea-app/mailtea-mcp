@@ -455,6 +455,8 @@ test("tools/list stays within its size budget", async () => {
   // topic.delete and topic.update say when topic_in_use refuses them, paid for
   // by pointing topic.update's two enum descriptions at topic.create and
   // shortening the topic.create note: 212,988.
+  // domain.create and domain.claim name region_requires_paid_plan, paid for by
+  // a terser region description (domain.update still says how to move): 212,978.
   const reply = await handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   const bytes = Buffer.byteLength(JSON.stringify(reply));
   assert.ok(bytes < 213_000, `tools/list is ${bytes} bytes`);
