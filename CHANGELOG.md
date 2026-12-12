@@ -2,7 +2,7 @@
 
 All notable changes to `mailtea-mcp` are documented here.
 
-## Unreleased
+## 0.25.0 (2026-12-12)
 
 - Changed (API): on Mailtea Cloud, `domain.create` and `domain.claim` in any region other than the default (US West) are refused with code `region_requires_paid_plan` when the team is not on a paid plan. Leaving out `region` uses the default and is never refused. Email sent from a domain in another region fails with the same code while the team is not paid. The `region` descriptions say so.
 - Changed (API): when `segment.delete` is refused with 409 `segment_in_use`, the tool error names the posts in the way (also in `error.data.posts`) only when the key can read posts. A key that cannot gets the code and a message with the segment names and how many posts are in the way. No description or input schema changed.
