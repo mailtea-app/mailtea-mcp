@@ -978,7 +978,7 @@ const AUTOMATION_STEP_TYPE_CATALOG = {
       branches: ["next"],
       side_effecting: true,
       description:
-        "Call an external endpoint. timeout_seconds <= 30 (default 10), <= 20 headers, <= 4 KB of headers, <= 64 KB body, 8 KB of the response captured. http:// URLs are refused when deployed (insecure_http_url)."
+        "Call an external endpoint. timeout_seconds <= 30 (default 10), <= 20 headers, <= 4 KB of headers, <= 64 KB body, 8 KB of the response captured. http:// URLs are refused when deployed (insecure_http_url). Header values read back as •••••••• without automations:write; send the real value, never the hidden one (hidden_value)."
     },
     {
       type: "exit",
