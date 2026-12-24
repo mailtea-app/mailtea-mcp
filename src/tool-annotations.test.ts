@@ -74,6 +74,7 @@ const CONSENT_CHANGES = [
   "contact.set_status",
   // Reactivates an unsubscribed contact and clears the opt out.
   "contact.upsert",
+  // Adds people to the list, and can start automations that email them.
   "contact.import_csv"
 ];
 

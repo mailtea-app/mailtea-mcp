@@ -196,7 +196,10 @@ type ContactImportCsvResult = {
   sourceRowCount: number;
   validUniqueCount: number;
   createdCount: number;
+  /** Always 0 on current servers. Older ones reactivated unsubscribed contacts. */
   reactivatedCount: number;
+  /** Unsubscribed contacts the import left alone. Absent on older servers. */
+  skippedUnsubscribedCount?: number;
   alreadyActiveCount: number;
   suppressedCount: number;
   invalidCount: number;
@@ -2381,10 +2384,10 @@ export const MCP_TOOLS = [
   },
   {
     name: "contact.import_csv",
-    // Destructive and open world: reactivates unsubscribed contacts in the file, and with enrollInAutomations every row can be emailed by an automation.
+    // Destructive and open world: with enrollInAutomations every new contact can be emailed by an automation.
     ...toolHints("Import contacts from CSV", { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }),
     description:
-      "Import contacts from CSV text. Only the email column is read: names and any other columns are not imported, and the result lists them in ignoredColumns. To store a name or another field, import first, then call contact.set_properties per contact. Returns per-outcome counts plus enrolledAutomations, the number of automation enrollments the import created (always 0 unless enrollInAutomations is true).",
+      "Import contacts from CSV text. Only the email column is read: names and any other columns are not imported, and the result lists them in ignoredColumns. To store a name or another field, import first, then call contact.set_properties per contact. Unsubscribed contacts are left alone and counted in skippedUnsubscribedCount. Returns per-outcome counts plus enrolledAutomations, the number of automation enrollments the import created (always 0 unless enrollInAutomations is true).",
     inputSchema: {
       type: "object",
       properties: {
@@ -2401,7 +2404,7 @@ export const MCP_TOOLS = [
             // is a devDependency here, so nothing from it may reach the published
             // bundle. `import-enrollment-parity.test.ts` fails if either drifts
             // from the server's value.
-            "Enroll the imported contacts in matching contact.created / contact.subscribed automations, so an imported list can start a welcome series. DEFAULTS TO FALSE, the same default as the Studio import checkbox: importing a list is bringing existing subscribers in, not watching them sign up, so a publication with an active welcome automation would otherwise email every imported row. Opting in has to be a decision someone made. Above 500 rows this additionally needs confirmLargeEnrollment — see that field."
+            "Enroll the imported contacts in matching contact.created / contact.subscribed automations, so an imported list can start a welcome series. DEFAULTS TO FALSE: importing a list is bringing existing subscribers in, not watching them sign up, so a publication with an active welcome automation would otherwise email every imported row. Above 500 rows this additionally needs confirmLargeEnrollment — see that field."
         },
         confirmLargeEnrollment: {
           type: "boolean",
@@ -7256,8 +7259,9 @@ async function runTool(
       ignored.length > 0
         ? `. Ignored column${ignoredTotal === 1 ? "" : "s"}: ${ignored.join(", ")}${ignoredMore} (only the email column is imported; use contact.set_properties to store other fields).`
         : "";
+    const reactivatedNote = result.reactivatedCount > 0 ? `, ${result.reactivatedCount} reactivated` : "";
     return makeToolResult(
-      `Contact import complete for ${publicationId}: +${result.createdCount} new, ${result.reactivatedCount} reactivated, ${result.invalidCount} invalid, ${result.enrolledAutomations ?? 0} enrolled in automations${ignoredNote}`,
+      `Contact import complete for ${publicationId}: +${result.createdCount} new${reactivatedNote}, ${result.skippedUnsubscribedCount ?? 0} unsubscribed and left alone, ${result.invalidCount} invalid, ${result.enrolledAutomations ?? 0} enrolled in automations${ignoredNote}`,
       result
     );
   }
